@@ -2,6 +2,14 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'config/api_config.dart';
+import 'models/guard_model.dart';
+import 'services/auth_service.dart';
+
+// SecurityGuard moved to models/guard_model.dart; re-exported so existing
+// imports of geofence_service.dart keep working.
+export 'models/guard_model.dart';
+
 class Geofence {
   final int geofenceId;
   final String zoneName;
@@ -91,48 +99,22 @@ class ActiveSchedule {
   }
 }
 
-class SecurityGuard {
-  final int guardId;
-  final String guardNumber; // GUARD_NUMBER  e.g. 4123
-  final String fullName; // FULL_NAME     e.g. Malik
-  final String shiftTime; // SHIFT_TIME    e.g. 07:00 - 15:00
-  final String dutyStatus; // DUTY_STATUS   ON_DUTY / OFF_DUTY / REST
-
-  const SecurityGuard({
-    required this.guardId,
-    required this.guardNumber,
-    required this.fullName,
-    required this.shiftTime,
-    required this.dutyStatus,
-  });
-
-  factory SecurityGuard.fromJson(Map<String, dynamic> json) {
-    return SecurityGuard(
-      guardId: (json['guardId'] as num?)?.toInt() ?? 0,
-      guardNumber: json['guardNumber']?.toString() ?? '-',
-      fullName: json['fullName']?.toString() ?? '-',
-      shiftTime: json['shiftTime']?.toString() ?? '-',
-      dutyStatus: json['dutyStatus']?.toString() ?? 'OFF_DUTY',
-    );
-  }
-}
-
 class GeofenceService {
   // ── URL Configuration ───────────────────────────────────────────────────────
-  // Use the emulator alias (10.0.2.2) when running in Android Emulator.
-  // Use physical phone IP when testing on a physical device.
-  // Set [_useEmulator] to true for emulator, false for physical phone.
-  static const bool _useEmulator = false; //to run in phone "false"
-
-  // Active Android Emulator Base URL (Windows Host localhost:8082)
-  static const String _emulatorBaseUrl = 'http://10.0.2.2:8082';
-
-  // Physical phone testing Base URL (your current PC Wi-Fi IP is 10.14.4.115)
-  // static const String _deviceBaseUrl = 'http://10.14.3.30:8082';
-  static const String _deviceBaseUrl = 'http://10.14.4.47:8082';
+  // The address now lives in config/api_config.dart (emulator vs real phone).
 
   /// Active Base API URL
-  static String get baseUrl => _useEmulator ? _emulatorBaseUrl : _deviceBaseUrl;
+  static String get baseUrl => ApiConfig.baseUrl;
+
+  /// Headers for authenticated calls (Bearer token from the current login).
+  Map<String, String> get _authHeaders => AuthService.instance.authHeaders;
+
+  /// If the server says the token is no longer valid, return to the login screen.
+  void _checkUnauthorized(http.Response response) {
+    if (response.statusCode == 401) {
+      AuthService.instance.handleUnauthorized();
+    }
+  }
 
   /// Checkpoint Geofences Endpoint
   static String get apiUrl => '$baseUrl/api/geofences';
@@ -141,8 +123,9 @@ class GeofenceService {
   Future<List<Geofence>> fetchGeofences() async {
     try {
       final response = await http
-          .get(Uri.parse(apiUrl))
+          .get(Uri.parse(apiUrl), headers: _authHeaders)
           .timeout(const Duration(seconds: 15));
+      _checkUnauthorized(response);
 
       if (response.statusCode == 200) {
         final dynamic decodedData = jsonDecode(response.body);
@@ -166,8 +149,10 @@ class GeofenceService {
   Future<SecurityGuard?> fetchGuard(int guardId) async {
     try {
       final response = await http
-          .get(Uri.parse('$baseUrl/api/guards/$guardId'))
+          .get(Uri.parse('$baseUrl/api/guards/$guardId'),
+              headers: _authHeaders)
           .timeout(const Duration(seconds: 15));
+      _checkUnauthorized(response);
       if (response.statusCode == 200) {
         return SecurityGuard.fromJson(
           jsonDecode(response.body) as Map<String, dynamic>,
@@ -183,7 +168,10 @@ class GeofenceService {
   Future<ActiveSchedule?> fetchActiveSchedule({int guardId = 1}) async {
     try {
       final url = Uri.parse('$baseUrl/api/schedules/active?guardId=$guardId');
-      final response = await http.get(url).timeout(const Duration(seconds: 15));
+      final response = await http
+          .get(url, headers: _authHeaders)
+          .timeout(const Duration(seconds: 15));
+      _checkUnauthorized(response);
 
       if (response.statusCode == 200) {
         final dynamic decodedData = jsonDecode(response.body);
@@ -229,10 +217,14 @@ class GeofenceService {
       final response = await http
           .post(
             url,
-            headers: {'Content-Type': 'application/json'},
+            headers: {
+              'Content-Type': 'application/json',
+              ..._authHeaders,
+            },
             body: jsonEncode(payload),
           )
           .timeout(const Duration(seconds: 15));
+      _checkUnauthorized(response);
 
       if (response.statusCode >= 200 && response.statusCode < 300) {
         if (response.body.isNotEmpty) {

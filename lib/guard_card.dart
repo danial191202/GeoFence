@@ -74,7 +74,9 @@ class GuardCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final g = guard;
     final style = _styleFor(g?.dutyStatus ?? 'OFF_DUTY');
-    final name = isLoading ? 'Loading...' : (g?.fullName ?? '-');
+    final name = isLoading
+    ? 'Loading...'
+    : (g?.displayName ?? g?.fullName ?? '-');
     final number = g?.guardNumber ?? '-';
     final shift = _timeText;
 

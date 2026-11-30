@@ -5,6 +5,8 @@ import 'package:geolocator/geolocator.dart';
 
 import 'geofence_service.dart';
 import 'guard_card.dart';
+import 'screens/auth/auth_gate.dart';
+import 'services/auth_service.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -31,7 +33,10 @@ class GeofenceApp extends StatelessWidget {
         ),
         scaffoldBackgroundColor: const Color(0xFFEEEEEE),
       ),
-      home: const GeofenceCheckinScreen(),
+      // Login first; the home screen is shown only for an authenticated guard.
+      home: AuthGate(
+        homeBuilder: (context, guard) => GeofenceCheckinScreen(guard: guard),
+      ),
     );
   }
 }
@@ -41,7 +46,10 @@ class GeofenceApp extends StatelessWidget {
 // ============================================================
 
 class GeofenceCheckinScreen extends StatefulWidget {
-  const GeofenceCheckinScreen({super.key});
+  /// The logged-in guard (from AuthService.session).
+  final SecurityGuard guard;
+
+  const GeofenceCheckinScreen({super.key, required this.guard});
 
   @override
   State<GeofenceCheckinScreen> createState() => _GeofenceCheckinScreenState();
@@ -53,8 +61,8 @@ class _GeofenceCheckinScreenState extends State<GeofenceCheckinScreen> {
   ActiveSchedule? _activeSchedule;
   SecurityGuard? _guard;
 
-  /// Logged-in guard: 1 = Malik, 2 = Hafiz, 3 = Amir (GUARD_ID in SECURITY_GUARD)
-  static const int _guardId = 3;
+  /// GUARD_ID of the logged-in guard (comes from the login session).
+  int get _guardId => widget.guard.guardId;
 
   bool _isLoadingGeofence = true;
   bool _isLoadingSchedule = true;
@@ -418,11 +426,143 @@ class _GeofenceCheckinScreenState extends State<GeofenceCheckinScreen> {
   // ── Security Guard Info Card ─────────────────────────────────
 
   Widget _buildSecurityGuardCard() {
+    final base = _guard;
+    final display = base == null
+        ? null
+        : SecurityGuard(
+            guardId: base.guardId,
+            guardNumber: base.guardNumber,
+            fullName: base.fullName,
+            shiftTime: base.shiftTime,
+            dutyStatus: base.dutyStatus,
+            email: base.email,
+            phoneNumber: base.phoneNumber,
+            nickname: widget.guard.nickname, // from login (GUARD_ACCOUNT)
+            role: base.role,
+          );
     return GuardCard(
-      guard: _guard,
+      guard: display,
       schedule: _activeSchedule,
       isLoading: _isLoadingSchedule,
     );
+  }
+
+  // ── Profile / Logout ─────────────────────────────────────────
+
+  void _showProfile() {
+    final g = widget.guard; // full profile from login (nickname, role, contact)
+
+    Widget row(IconData icon, String label, String? value) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(
+          children: [
+            Icon(icon, size: 20, color: const Color(0xFF17345F)),
+            const SizedBox(width: 12),
+            SizedBox(
+              width: 96,
+              child: Text(
+                label,
+                style: const TextStyle(color: Colors.black54, fontSize: 13),
+              ),
+            ),
+            Expanded(
+              child: Text(
+                (value == null || value.isEmpty) ? '-' : value,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14.5,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                g.fullName,
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFF0B1F3A),
+                ),
+              ),
+              if (g.nickname != null && g.nickname!.isNotEmpty)
+                Text(
+                  '"${g.nickname}"',
+                  style: const TextStyle(color: Colors.black54),
+                ),
+              const SizedBox(height: 12),
+              row(Icons.tag, 'Guard ID', g.guardId.toString()),
+              row(Icons.confirmation_number_outlined, 'Guard No.',
+                  g.guardNumber),
+              row(Icons.email_outlined, 'Email', g.email),
+              row(Icons.phone_outlined, 'Phone', g.phoneNumber),
+              row(Icons.access_time, 'Shift', g.shiftTime),
+              row(Icons.verified_user_outlined, 'Role', g.role),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: OutlinedButton.icon(
+                  onPressed: () async {
+                    Navigator.of(sheetContext).pop();
+                    await _confirmLogout();
+                  },
+                  icon: const Icon(Icons.logout_rounded),
+                  label: const Text('Log out'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFFC62828),
+                    side: const BorderSide(color: Color(0xFFC62828)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirmLogout() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Log out?'),
+        content: const Text('You will need to log in again to check in.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Log out'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      // AuthGate switches back to the login screen when the session is cleared.
+      await AuthService.instance.logout();
+    }
   }
 
   // ── Build ─────────────────────────────────────────────────────
@@ -448,6 +588,11 @@ class _GeofenceCheckinScreenState extends State<GeofenceCheckinScreen> {
           ),
         ),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.account_circle, color: Colors.black54),
+            tooltip: 'Profile',
+            onPressed: _showProfile,
+          ),
           IconButton(
             icon: const Icon(Icons.my_location, color: Colors.black54),
             tooltip: 'Refresh GPS',

@@ -33,6 +33,7 @@ dependencies:
   google_maps_flutter: ^2.5.3
   geolocator: ^10.1.0
   http: ^1.6.0 # For fetching Oracle DB data via your backend API
+  flutter_secure_storage: ^9.2.4 # Keystore-backed storage for the login token
 
 dev_dependencies:
   flutter_test:
