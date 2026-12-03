@@ -6,19 +6,23 @@ import 'geofence_service.dart';
 ///   FULL_NAME    -> name
 ///   GUARD_NUMBER -> code under the name (e.g. 4123)
 ///   SHIFT_TIME   -> clock row (e.g. 07:00 - 15:00)
-///   DUTY_STATUS  -> ON_DUTY (green) / OFF_DUTY (red) / REST (blue)
+/// The status badge reflects the guard's current patrol session.
 class GuardCard extends StatelessWidget {
   final SecurityGuard? guard;
 
   /// Current patrol round from PATROL_SCHEDULE (SCHEDULE_START / SCHEDULE_END).
   /// When null (no active round) the card falls back to SECURITY_GUARD.SHIFT_TIME.
   final ActiveSchedule? schedule;
+  final GuardPatrol? patrol;
+  final bool patrolUnavailable;
   final bool isLoading;
 
   const GuardCard({
     super.key,
     required this.guard,
     this.schedule,
+    this.patrol,
+    this.patrolUnavailable = false,
     this.isLoading = false,
   });
 
@@ -32,8 +36,8 @@ class GuardCard extends StatelessWidget {
 
   /// "10:00 – 10:30" from PATROL_SCHEDULE, else the guard's shift time.
   String get _timeText {
-    final start = _hhmm(schedule?.scheduleStart);
-    final end = _hhmm(schedule?.scheduleEnd);
+    final start = _hhmm(patrol?.start ?? schedule?.scheduleStart);
+    final end = _hhmm(patrol?.end ?? schedule?.scheduleEnd);
     if (start != null && end != null) return '$start – $end';
     if (start != null) return start;
     return (guard?.shiftTime ?? '-').replaceAll(' - ', ' – ');
@@ -44,28 +48,41 @@ class GuardCard extends StatelessWidget {
 
   _StatusStyle _styleFor(String raw) {
     switch (raw.toUpperCase().trim()) {
-      case 'ON_DUTY':
+      case 'PENDING':
         return const _StatusStyle(
-          label: 'ON DUTY',
+          label: 'Pending',
+          dot: Color(0xFFDB9700),
+          pillBg: Color(0xFFFFEBC0),
+          text: Color(0xFF775100),
+        );
+      case 'ACTIVE':
+        return const _StatusStyle(
+          label: 'Active',
           dot: Color(0xFF2ECC40),
           pillBg: Color(0xFFD9F5DC),
           text: Color(0xFF1B8E2D),
         );
-      case 'REST':
+      case 'COMPLETED':
         return const _StatusStyle(
-          label: 'REST',
+          label: 'Completed',
           dot: Color(0xFF1E7BFF),
           pillBg: Color(0xFFD6E8FB),
           text: Color(0xFF1E7BFF),
-          icon: Icons.bed,
         );
-      case 'OFF_DUTY':
-      default:
-        return const _StatusStyle(
-          label: 'OFF DUTY',
+      case 'CANCEL':
+      case 'OVERDUE':
+        return _StatusStyle(
+          label: raw,
           dot: Color(0xFFF03A3A),
           pillBg: Color(0xFFFDDADA),
           text: Color(0xFFE01B1B),
+        );
+      default:
+        return _StatusStyle(
+          label: raw,
+          dot: const Color(0xFF777777),
+          pillBg: const Color(0xFFEEEEEE),
+          text: const Color(0xFF444444),
         );
     }
   }
@@ -73,10 +90,16 @@ class GuardCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final g = guard;
-    final style = _styleFor(g?.dutyStatus ?? 'OFF_DUTY');
+    final style = _styleFor(
+      isLoading
+          ? 'Loading…'
+          : patrolUnavailable
+          ? 'Unavailable'
+          : patrol?.status ?? 'No patrol',
+    );
     final name = isLoading
-    ? 'Loading...'
-    : (g?.displayName ?? g?.fullName ?? '-');
+        ? 'Loading...'
+        : (g?.displayName ?? g?.fullName ?? '-');
     final number = g?.guardNumber ?? '-';
     final shift = _timeText;
 
@@ -180,36 +203,32 @@ class GuardCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 5,
+                    ),
                     decoration: BoxDecoration(
                       color: style.pillBg,
                       borderRadius: BorderRadius.circular(20),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (style.icon != null) ...[
-                          Icon(style.icon, size: 16, color: style.text),
-                          const SizedBox(width: 5),
-                        ],
-                        Text(
-                          style.label,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w800,
-                            color: style.text,
-                          ),
-                        ),
-                      ],
+                    child: Text(
+                      style.label,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        color: style.text,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 10),
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.access_time,
-                          size: 18, color: Colors.grey.shade700),
+                      Icon(
+                        Icons.access_time,
+                        size: 18,
+                        color: Colors.grey.shade700,
+                      ),
                       const SizedBox(width: 6),
                       Flexible(
                         child: Text(
@@ -238,13 +257,11 @@ class _StatusStyle {
   final Color dot;
   final Color pillBg;
   final Color text;
-  final IconData? icon;
 
   const _StatusStyle({
     required this.label,
     required this.dot,
     required this.pillBg,
     required this.text,
-    this.icon,
   });
 }

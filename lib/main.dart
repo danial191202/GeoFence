@@ -59,6 +59,8 @@ class _GeofenceCheckinScreenState extends State<GeofenceCheckinScreen> {
   Position? _currentLocation;
   Geofence? _geofence;
   ActiveSchedule? _activeSchedule;
+  GuardPatrol? _patrol;
+  bool _patrolUnavailable = false;
   SecurityGuard? _guard;
 
   /// GUARD_ID of the logged-in guard (comes from the login session).
@@ -129,7 +131,10 @@ class _GeofenceCheckinScreenState extends State<GeofenceCheckinScreen> {
           final matched = geofences
               .where((g) => g.geofenceId == _activeSchedule!.geofenceId)
               .toList();
-          _geofence = matched.isNotEmpty ? matched.first : geofences.first;
+          if (matched.isEmpty) {
+            throw StateError('The scheduled checkpoint is unavailable.');
+          }
+          _geofence = matched.first;
         } else {
           _geofence = geofences.first;
         }
@@ -157,18 +162,25 @@ class _GeofenceCheckinScreenState extends State<GeofenceCheckinScreen> {
     try {
       final service = GeofenceService();
       final results = await Future.wait([
-        service.fetchActiveSchedule(guardId: _guardId),
+        service.fetchCurrentPatrol(_guardId),
         service.fetchGuard(_guardId), // SECURITY_GUARD row for the card
       ]);
+      final patrol = results[0] as GuardPatrol?;
+      final schedule = patrol == null
+          ? await service.fetchActiveSchedule(guardId: _guardId)
+          : patrol.nextStop;
       if (!mounted) return;
       setState(() {
-        _activeSchedule = results[0] as ActiveSchedule?;
+        _patrol = patrol;
+        _activeSchedule = schedule;
+        _patrolUnavailable = false;
         _guard = results[1] as SecurityGuard?;
         _isLoadingSchedule = false;
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
+        _patrolUnavailable = true;
         _isLoadingSchedule = false;
       });
     }
@@ -253,8 +265,8 @@ class _GeofenceCheckinScreenState extends State<GeofenceCheckinScreen> {
   }
 
   Future<void> _retry() async {
-    if (_geofence == null) await _fetchGeofence();
-    if (_activeSchedule == null) await _fetchSchedule();
+    await _fetchSchedule();
+    await _fetchGeofence();
     if (_geofence != null) await _initializeLocation();
   }
 
@@ -324,8 +336,10 @@ class _GeofenceCheckinScreenState extends State<GeofenceCheckinScreen> {
       if (!mounted) return;
       _showSnack('Check-in successful! Saved to Oracle.', Colors.green);
 
-      // Refresh schedule to reflect completed state
       await _fetchSchedule();
+      await _fetchGeofence();
+      final position = _currentLocation;
+      if (position != null) _updateLocation(position);
     } catch (e) {
       if (!mounted) return;
       _showSnack('Check-in failed: $e', Colors.red);
@@ -379,6 +393,8 @@ class _GeofenceCheckinScreenState extends State<GeofenceCheckinScreen> {
       _currentLocation != null &&
       !_isLoadingLocation &&
       !_isLoadingGeofence &&
+      !_isLoadingSchedule &&
+      !_patrolUnavailable &&
       !_isCheckingIn;
 
   Widget _buildCheckpointImage() {
@@ -443,6 +459,8 @@ class _GeofenceCheckinScreenState extends State<GeofenceCheckinScreen> {
     return GuardCard(
       guard: display,
       schedule: _activeSchedule,
+      patrol: _patrol,
+      patrolUnavailable: _patrolUnavailable,
       isLoading: _isLoadingSchedule,
     );
   }

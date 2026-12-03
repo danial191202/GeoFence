@@ -91,77 +91,99 @@ class AuthScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final topPad = MediaQuery.of(context).padding.top;
     final headerContentHeight = compact ? 124.0 : 168.0;
     const gapBelowHeader = 22.0;
     const overlap = 40.0;
-    final cardTop = topPad + 14 + headerContentHeight + gapBelowHeader;
+    final cardTop = 14 + headerContentHeight + gapBelowHeader;
     final backgroundHeight = cardTop + overlap;
 
     return Scaffold(
       backgroundColor: AuthColors.background,
       resizeToAvoidBottomInset: true,
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          return SingleChildScrollView(
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: constraints.maxHeight),
-              child: Stack(
-                children: [
-                  // Header background
-                  Positioned(
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    height: backgroundHeight,
-                    child: const _HeaderBackground(),
-                  ),
-                  Column(
-                    children: [
-                      SizedBox(height: topPad + 14),
-                      SizedBox(
-                        height: headerContentHeight,
-                        child: compact
-                            ? _CompactHeader(title: title, subtitle: subtitle)
-                            : const _BrandHeader(),
-                      ),
-                      const SizedBox(height: gapBelowHeader),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        child: Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.fromLTRB(22, 24, 22, 22),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(24),
-                            boxShadow: [
-                              BoxShadow(
-                                color: AuthColors.navy.withValues(alpha: 0.14),
-                                blurRadius: 24,
-                                offset: const Offset(0, 10),
+      body: ColoredBox(
+        color: AuthColors.navy,
+        child: SafeArea(
+          child: ColoredBox(
+            color: AuthColors.background,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                return SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: constraints.maxHeight,
+                    ),
+                    child: Stack(
+                      children: [
+                        // Header background
+                        Positioned(
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          height: backgroundHeight,
+                          child: const _HeaderBackground(),
+                        ),
+                        Column(
+                          children: [
+                            const SizedBox(height: 14),
+                            SizedBox(
+                              height: headerContentHeight,
+                              child: compact
+                                  ? _CompactHeader(
+                                      title: title,
+                                      subtitle: subtitle,
+                                    )
+                                  : const _BrandHeader(),
+                            ),
+                            const SizedBox(height: gapBelowHeader),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 20,
                               ),
-                            ],
-                          ),
-                          child: child,
+                              child: Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.fromLTRB(
+                                  22,
+                                  24,
+                                  22,
+                                  22,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(24),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: AuthColors.navy.withValues(
+                                        alpha: 0.14,
+                                      ),
+                                      blurRadius: 24,
+                                      offset: const Offset(0, 10),
+                                    ),
+                                  ],
+                                ),
+                                child: child,
+                              ),
+                            ),
+                            const SizedBox(height: 18),
+                            const Text(
+                              'GeoMap  •  UniMAP Campus Safety & Security',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AuthColors.muted,
+                              ),
+                            ),
+                            const SizedBox(height: 24),
+                          ],
                         ),
-                      ),
-                      const SizedBox(height: 18),
-                      const Text(
-                        'GeoMap  •  UniMAP Campus Safety & Security',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AuthColors.muted,
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                    ],
+                      ],
+                    ),
                   ),
-                ],
-              ),
+                );
+              },
             ),
-          );
-        },
+          ),
+        ),
       ),
     );
   }
@@ -215,7 +237,10 @@ class _StripePainter extends CustomPainter {
       ..lineTo(0, h * 0.62)
       ..lineTo(0, h * 0.55)
       ..close();
-    canvas.drawPath(stripe, Paint()..color = Colors.white.withValues(alpha: 0.9));
+    canvas.drawPath(
+      stripe,
+      Paint()..color = Colors.white.withValues(alpha: 0.9),
+    );
 
     // Faint orange accent, bottom-right
     final accent = Path()
@@ -396,9 +421,9 @@ class _AuthTextFieldState extends State<AuthTextField> {
   bool _obscure = true;
 
   OutlineInputBorder _border(Color c, [double w = 1.2]) => OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: c, width: w),
-      );
+    borderRadius: BorderRadius.circular(14),
+    borderSide: BorderSide(color: c, width: w),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -437,8 +462,10 @@ class _AuthTextFieldState extends State<AuthTextField> {
                 onPressed: () => setState(() => _obscure = !_obscure),
               )
             : null,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 16,
+        ),
         enabledBorder: _border(AuthColors.border),
         focusedBorder: _border(AuthColors.navy, 1.8),
         errorBorder: _border(AuthColors.error),

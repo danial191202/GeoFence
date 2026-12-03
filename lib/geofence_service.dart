@@ -99,6 +99,21 @@ class ActiveSchedule {
   }
 }
 
+class GuardPatrol {
+  final String status;
+  final String? start;
+  final String? end;
+  final ActiveSchedule? nextStop;
+
+  GuardPatrol.fromJson(Map<String, dynamic> json)
+    : status = json['displayStatus'] as String,
+      start = json['sessionStart'] as String?,
+      end = json['sessionEnd'] as String?,
+      nextStop = json['nextStop'] == null
+          ? null
+          : ActiveSchedule.fromJson(json['nextStop'] as Map<String, dynamic>);
+}
+
 class GeofenceService {
   // ── URL Configuration ───────────────────────────────────────────────────────
   // The address now lives in config/api_config.dart (emulator vs real phone).
@@ -149,8 +164,7 @@ class GeofenceService {
   Future<SecurityGuard?> fetchGuard(int guardId) async {
     try {
       final response = await http
-          .get(Uri.parse('$baseUrl/api/guards/$guardId'),
-              headers: _authHeaders)
+          .get(Uri.parse('$baseUrl/api/guards/$guardId'), headers: _authHeaders)
           .timeout(const Duration(seconds: 15));
       _checkUnauthorized(response);
       if (response.statusCode == 200) {
@@ -164,7 +178,24 @@ class GeofenceService {
     }
   }
 
-  /// Fetch active patrol schedule and guard details from GET /api/schedules/active?guardId={id}
+  Future<GuardPatrol?> fetchCurrentPatrol(int guardId) async {
+    final response = await http
+        .get(
+          Uri.parse('$baseUrl/api/schedules/current?guardId=$guardId'),
+          headers: _authHeaders,
+        )
+        .timeout(const Duration(seconds: 15));
+    _checkUnauthorized(response);
+    if (response.statusCode == 204) return null;
+    if (response.statusCode != 200) {
+      throw Exception('Unable to load patrol status (${response.statusCode}).');
+    }
+    return GuardPatrol.fromJson(
+      jsonDecode(response.body) as Map<String, dynamic>,
+    );
+  }
+
+  /// Fetch a legacy schedule with no associated patrol session.
   Future<ActiveSchedule?> fetchActiveSchedule({int guardId = 1}) async {
     try {
       final url = Uri.parse('$baseUrl/api/schedules/active?guardId=$guardId');
@@ -175,10 +206,10 @@ class GeofenceService {
 
       if (response.statusCode == 200) {
         final dynamic decodedData = jsonDecode(response.body);
-        if (decodedData is List && decodedData.isNotEmpty) {
-          return ActiveSchedule.fromJson(
-            decodedData.first as Map<String, dynamic>,
-          );
+        if (decodedData is List) {
+          for (final row in decodedData.whereType<Map<String, dynamic>>()) {
+            if (row['sessionId'] == null) return ActiveSchedule.fromJson(row);
+          }
         }
       }
       return null;
@@ -217,10 +248,7 @@ class GeofenceService {
       final response = await http
           .post(
             url,
-            headers: {
-              'Content-Type': 'application/json',
-              ..._authHeaders,
-            },
+            headers: {'Content-Type': 'application/json', ..._authHeaders},
             body: jsonEncode(payload),
           )
           .timeout(const Duration(seconds: 15));
